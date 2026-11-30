@@ -56,7 +56,7 @@ void (async function QuizPilot3() {
     QUESTIONS_PER_REQUEST: 4,
     PARALLEL_REQUESTS: 3,             // NVIDIA's free tier is rate-limited: 3 at a time is the sweet spot
     HEDGE_AFTER_MS: 8000,             // if an answer is slow, ask a backup AI in parallel (skipped while the AI is busy)
-    MAX_REQUEST_MS: 40000,            // one request may take this long
+    MAX_REQUEST_MS: 40000,            // one request may take this long (60 s through the Google backend)
     BATCH_PATIENCE_MS: 120000,        // keep retrying a group of questions this long before giving up
     SECOND_OPINION: true,             // re-ask uncertain questions with a different AI model
     MAX_TOKENS: 4096,
@@ -1115,10 +1115,10 @@ void (async function QuizPilot3() {
     try {
       let content = '';
       if (p.kind === 'anthropic') {
-        const r = await httpJson(entry.provider, entry.key, '/messages', 'POST', { model, max_tokens: 30, messages: [{ role: 'user', content: prompt }] }, { timeoutMs: 12000 });
+        const r = await httpJson(entry.provider, entry.key, '/messages', 'POST', { model, max_tokens: 30, messages: [{ role: 'user', content: prompt }] }, { timeoutMs: backend() ? 30000 : 12000 });
         content = Array.isArray(r && r.content) ? r.content.map(c => c.text || '').join('') : '';
       } else {
-        const r = await httpJson(entry.provider, entry.key, '/chat/completions', 'POST', { model, messages: [{ role: 'user', content: prompt }], temperature: 0, max_tokens: 40, stream: false }, { timeoutMs: 12000 });
+        const r = await httpJson(entry.provider, entry.key, '/chat/completions', 'POST', { model, messages: [{ role: 'user', content: prompt }], temperature: 0, max_tokens: 40, stream: false }, { timeoutMs: backend() ? 30000 : 12000 });
         const ch = r && r.choices && r.choices[0];
         content = ch && ch.message && typeof ch.message.content === 'string' ? ch.message.content : '';
       }
@@ -1308,7 +1308,7 @@ void (async function QuizPilot3() {
     paramFlags.set(fk, f);
     const text = (note ? note + '\n' : '') + JSON.stringify({ questions: batch.map(questionPayload) });
     const maxTokens = Math.min(CONFIG.MAX_TOKENS, 400 + batch.length * (EXPLAIN ? 170 : 100));
-    const timeoutMs = Math.min(CONFIG.MAX_REQUEST_MS, 15000 + batch.length * 2500 + images.length * 6000);
+    const timeoutMs = backend() ? 60000 : Math.min(CONFIG.MAX_REQUEST_MS, 15000 + batch.length * 2500 + images.length * 6000);   // Google adds its own retries, so give it room
     for (let fix = 0; fix < 6; fix++) {
       try {
         const content = buildUserContent(cand, text, images, f);
@@ -2189,7 +2189,7 @@ void (async function QuizPilot3() {
     const URLS = /\/(mod\/quiz\/attempt|quiz\/attempt|courses\/\d+\/quizzes\/\d+\/take|assessment\/take|exam\/(start|attempt|take)|test\/(start|attempt|take)|webapps\/assessment\/take)/i;
 
     function check(doc) {
-      let score = -30;
+      let score = 0;
       const reasons = [];
       const add = (pts, why) => { score += pts; reasons.push(`${pts > 0 ? '+' : ''}${pts} ${why}`); };
       try {
@@ -2211,7 +2211,7 @@ void (async function QuizPilot3() {
 
     /** Checks every document; returns [] when fine, or the reasons to stop. */
     function signals(docs) {
-      let total = 0;
+      let total = -30;
       const all = [];
       for (const d of docs) {
         const r = check(d);
