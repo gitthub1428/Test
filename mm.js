@@ -2,7 +2,7 @@
  * QuizPilot Console AI  v1.0.0
  * ---------------------------------------------------------------------------
  * A console-only AI assistant for PERMITTED PRACTICE quizzes and forms.
- * Paste this whole file into the browser DevTools Console on the quiz page. 
+ * Paste this whole file into the browser DevTools Console on the quiz page.
  *
  * What it does:
  *   detect questions -> ask an NVIDIA-hosted chat model -> validate the JSON
@@ -58,7 +58,7 @@ API_BASE_URL: 'https://quizpilot-relay.github1428.workers.dev/v1',
 
     AUTO_FILL: true,                  // false = only print suggested answers
     MIN_CONFIDENCE_TO_FILL: 0.7,      // answers below this are reported, not filled
-    OVERWRITE_EXISTING_ANSWERS: true,// false = leave questions you already answered alone
+    OVERWRITE_EXISTING_ANSWERS: false,// false = leave questions you already answered alone
     CLEAR_UNSELECTED_CHECKBOXES: true,// make checkbox groups match the answer exactly
     FILL_TEXT_FIELDS: true,           // text inputs and textareas
 
@@ -285,7 +285,19 @@ API_BASE_URL: 'https://quizpilot-relay.github1428.workers.dev/v1',
     return { docs, crossOrigin };
   }
 
-  // Exam check: see the EXAM GUARD block (points system) near the bottom of this file.
+  const PROCTOR_RE = /\b(proctor(?:ed|ing|io|u)?|lockdown browser|respondus|honorlock|examity|safe exam browser|examsoft|mettl proctor)\b/i;
+  function proctoringSignals(docs) {
+    const hits = [];
+    for (const d of docs) {
+      const scripts = Array.from(d.scripts || []).map(s => s.src || '').join(' ');
+      const m1 = scripts.match(PROCTOR_RE);
+      if (m1) hits.push('script: ' + m1[0]);
+      const txt = ((d.title || '') + ' ' + (d.body ? (d.body.innerText || '').slice(0, 30000) : ''));
+      const m2 = txt.match(PROCTOR_RE);
+      if (m2) hits.push('page text: "' + m2[0] + '"');
+    }
+    return Array.from(new Set(hits));
+  }
 
   function environmentReport(docs, crossOrigin) {
     const notes = [];
@@ -1439,84 +1451,6 @@ API_BASE_URL: 'https://quizpilot-relay.github1428.workers.dev/v1',
     printReport(ordered, 'The form was NOT submitted. Review the answers, then submit yourself if you wish.');
     log('Completed.');
   }
-
-  /* =========================================================================
-   * EXAM GUARD  (self-contained: copy this whole block into any project)
-   * -------------------------------------------------------------------------
-   * Decides whether a page looks like a real, monitored or graded exam.
-   * Each clue adds points; at EXAM_THRESHOLD or more the page counts as an exam.
-   *
-   *   ExamGuard.check(doc)      -> { blocked, score, reasons }   for one document
-   *   proctoringSignals(docs)   -> [] when fine, or a list of reasons to stop
-   *
-   * To make it stricter: add rules to RULES / hosts to HOSTS, or lower THRESHOLD.
-   * Rule format: { re: /words/i, pts: number, why: 'label' }  (negative pts = practice clue)
-   * ======================================================================= */
-  const ExamGuard = (() => {
-    const THRESHOLD = 6;
-
-    // Proctoring / lockdown services: loading any of these is enough on its own.
-    const HOSTS = /(proctorio|honorlock|respondus|examity|proctoru|examsoft|examplify|talview|mettl|proview|safeexambrowser|safe-exam-browser|inspera|wiseflow|autoproctor|proctortrack|verificient|meazure|proctor360|proctoredu|examus|smowl|constructor\.?proctor|testreach|eklavvya|mercer)/i;
-
-    const RULES = [
-      // strong: the page says it is proctored / locked down / monitored
-      { re: /\b(proctor(ed|ing)?|invigilat(ed|ion|or)|lockdown browser|safe exam browser|respondus|honorlock|examity|proctorio|being (monitored|recorded|proctored)|remote(ly)? proctor|ai proctor|webcam (is )?(on|recording|monitor))/i, pts: 6, why: 'proctoring / monitoring words' },
-      // the page talks about cheating rules or integrity declarations
-      { re: /\b(academic (integrity|honesty) (pledge|declaration|statement)|honou?r code|i (will|shall) not (use|consult|receive)|malpractice|unfair means|cheating (is|will be) (detected|reported)|disqualif(y|ied|ication))\b/i, pts: 3, why: 'integrity / anti-cheating notice' },
-      // monitoring of the browser itself
-      { re: /\b(enter full ?screen|full ?screen (mode )?(is )?(required|mandatory)|exit(ing)? full ?screen|allow (camera|webcam|microphone)|share your (entire )?screen|tab[- ]switch(ing|es)?|switching tabs|leave (this|the) (page|tab|window)|copy[- ]paste (is )?(disabled|not allowed)|right[- ]click (is )?disabled)\b/i, pts: 3, why: 'fullscreen / camera / tab monitoring' },
-      // graded, one-shot exam wording
-      { re: /\b(final exam|mid-?term|end[- ]?sem(ester)?|semester exam|board exam|entrance exam|graded (exam|test|quiz|assessment)|summative|one attempt only|attempts? allowed:? ?1\b|no (ai|external|outside) (help|tools|resources)|closed[- ]book)\b/i, pts: 2, why: 'graded-exam wording' },
-      // exam session details
-      { re: /\b(hall ticket|admit card|candidate (id|number)|exam (code|session|id)|roll number)\b/i, pts: 2, why: 'exam session details' },
-      // a running countdown
-      { re: /\b(time (left|remaining)|remaining time|time limit)\s*:?\s*\d{1,2}:\d{2}/i, pts: 2, why: 'countdown timer' },
-      // practice clues lower the score
-      { re: /\b(practice (quiz|test|set|questions|paper)|sample (quiz|questions|paper)|mock (test|quiz|exam)|ungraded|self[- ](check|assessment)|for practice only|not graded)\b/i, pts: -3, why: 'practice wording' },
-    ];
-
-    // Exam-style addresses (Moodle, Canvas, Blackboard, common LMS patterns)
-    const URLS = /\/(mod\/quiz\/attempt|quiz\/attempt|courses\/\d+\/quizzes\/\d+\/take|assessment\/take|exam\/(start|attempt|take)|test\/(start|attempt|take)|webapps\/assessment\/take)/i;
-
-    function check(doc) {
-      let score = -20;
-      const reasons = [];
-      const add = (pts, why) => { score += pts; reasons.push(`${pts > 0 ? '+' : ''}${pts} ${why}`); };
-      try {
-        // 1) scripts, frames (also other-site frames we cannot read), links, meta
-        const srcs = Array.from(doc.querySelectorAll('script[src], iframe[src], frame[src], link[href], object[data], embed[src]'))
-          .map(e => e.src || e.href || e.data || '').join(' ');
-        const host = srcs.match(HOSTS);
-        if (host) add(10, `proctoring service loaded (${host[0]})`);
-        // 2) title + visible text
-        const text = ((doc.title || '') + ' ' + (doc.body ? (doc.body.innerText || '') : '')).slice(0, 60000);
-        for (const r of RULES) if (r.re.test(text)) add(r.pts, r.why);
-        // 3) exam-style address
-        if (doc.location && URLS.test(doc.location.pathname || '')) add(2, 'exam-style URL');
-        // 4) lockdown environment hints
-        if (/SEB\/|SafeExamBrowser|Respondus|LockDown/i.test(navigator.userAgent)) add(10, 'lockdown browser detected');
-      } catch (_) { /* unreadable document: no points */ }
-      return { blocked: score >= THRESHOLD, score, reasons };
-    }
-
-    /** Checks every document; returns [] when fine, or the reasons to stop. */
-    function signals(docs) {
-      let total = 0;
-      const all = [];
-      for (const d of docs) {
-        const r = check(d);
-        total = Math.max(total, r.score);
-        r.reasons.forEach(x => { if (!all.includes(x)) all.push(x); });
-        if (r.blocked) return r.reasons.concat(`score ${r.score} >= ${THRESHOLD}`);
-      }
-      if (all.length) console.debug('[ExamGuard] score ' + total + ': ' + all.join(', '));
-      return [];
-    }
-
-    return { check, signals, THRESHOLD };
-  })();
-  function proctoringSignals(docs) { return ExamGuard.signals(docs); }
-  /* ======================= END OF EXAM GUARD ============================ */
 
   try {
     await main();
