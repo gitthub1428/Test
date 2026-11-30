@@ -64,8 +64,8 @@ API_BASE_URL: 'https://quizpilot-relay.github1428.workers.dev/v1',
 
     QUESTIONS_PER_REQUEST: 12,
     REQUEST_TIMEOUT_MS: 90000,
-    MAX_RETRIES_PER_MODEL: 2,         // retries for 429 / 5xx / timeouts per model
-    MAX_MODELS_TO_TRY: 4,
+    MAX_RETRIES_PER_MODEL: 3,         // retries for 429 / 5xx / timeouts per model
+    MAX_MODELS_TO_TRY: 10,
     MAX_TOKENS: 4096,
     TEMPERATURE: 0.1,
 
