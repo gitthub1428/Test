@@ -58,14 +58,14 @@ API_BASE_URL: 'https://quizpilot-relay.github1428.workers.dev/v1',
 
     AUTO_FILL: true,                  // false = only print suggested answers
     MIN_CONFIDENCE_TO_FILL: 0.7,      // answers below this are reported, not filled
-    OVERWRITE_EXISTING_ANSWERS: false,// false = leave questions you already answered alone
+    OVERWRITE_EXISTING_ANSWERS: true,// false = leave questions you already answered alone
     CLEAR_UNSELECTED_CHECKBOXES: true,// make checkbox groups match the answer exactly
     FILL_TEXT_FIELDS: true,           // text inputs and textareas
 
     QUESTIONS_PER_REQUEST: 12,
     REQUEST_TIMEOUT_MS: 90000,
-    MAX_RETRIES_PER_MODEL: 2,         // retries for 429 / 5xx / timeouts per model
-    MAX_MODELS_TO_TRY: 4,
+    MAX_RETRIES_PER_MODEL: 3,         // retries for 429 / 5xx / timeouts per model
+    MAX_MODELS_TO_TRY: 10,
     MAX_TOKENS: 4096,
     TEMPERATURE: 0.1,
 
