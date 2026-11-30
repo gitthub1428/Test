@@ -29,13 +29,13 @@ void (async function QuizPilot3() {
    * ======================================================================= */
   const CONFIG = {
     // Your NVIDIA key (nvapi-...). Other services' keys also work; extra keys are backups.
-    API_KEYS: ['PASTE_YOUR_KEY_HERE'],
+    API_KEYS: ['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'],
 
     // GOOGLE BACKEND: AI keys stay hidden on Google; no key in this file.
     // Everyone shares this same file. Each person's PERSONAL KEY comes from their
     // bookmark (made on the join page) and only works on their own device.
     // When BACKEND_URL is set, API_KEYS and RELAY_URL are not used.
-    BACKEND_URL: 'https://script.google.com/macros/s/AKfycbynNasIi-Mnpu4P7u_L6ynzBafWTqjEm2cGC_fhvznHrVkRg8lxCie7woWdKXgsD5OB/exec',                  // your Apps Script web app URL, ending in /exec
+    BACKEND_URL: '',                  // your Apps Script web app URL, ending in /exec
 
     // Your Cloudflare relay (use the v3 relay code for zero red errors).
     RELAY_URL: 'https://quizpilot-relay2.github1428.workers.dev',
@@ -134,8 +134,10 @@ void (async function QuizPilot3() {
   const log = (...a) => Logger.print('progress', ...a);
   const warn = (...a) => Logger.warn('warnings', ...a);
   const error = (...a) => Logger.error(...a);
-  const debug = (...a) => Logger.print('debug', ...a);
-  const aiLog = (...a) => Logger.print('ai', ...a);
+  const TRAIL = [];   // last steps, always kept, printed only if QuizPilot has to stop
+  const trail = (a) => { TRAIL.push(new Date().toTimeString().slice(0, 8) + ' ' + a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')); if (TRAIL.length > 40) TRAIL.shift(); };
+  const debug = (...a) => { trail(a); Logger.print('debug', ...a); };
+  const aiLog = (...a) => { trail(a); Logger.print('ai', ...a); };
   const resultLog = (...a) => Logger.print('results', ...a);
 
   /* =========================================================================
@@ -1385,9 +1387,9 @@ void (async function QuizPilot3() {
     if (e.kind === 'truncated') { if (batchLen > 1) return 'split'; cand.dead = true; return null; }
     if (e.kind === 'timeout') {
       cand.slow = (cand.slow || 0) + 1;
-      if (cand.slow >= 2) cand.dead = true;
+      if (cand.slow >= (backend() ? 3 : 2)) cand.dead = true;
       [ctx.cands, ctx.vision].forEach(pool => { const i = pool.indexOf(cand); if (i >= 0) { pool.splice(i, 1); pool.push(cand); } });
-      return batchLen > 2 ? 'split' : null;
+      return batchLen > 1 ? 'split' : null;   // slow: ask fewer questions at a time
     }
     if (e.kind === 'rate' || e.kind === 'server') { cand.coolUntil = Date.now() + Math.max(3000, Math.min(e.retryAfterMs || 0, 20000)); return null; }
     return null;
@@ -1418,7 +1420,7 @@ void (async function QuizPilot3() {
     opts = opts || {};
     if (!ctx.sem) ctx.sem = makeSemaphore(Math.max(1, CONFIG.PARALLEL_REQUESTS) + 1);
     const started = Date.now();
-    const patience = opts.patienceMs || CONFIG.BATCH_PATIENCE_MS;
+    const patience = opts.patienceMs || (backend() ? Math.max(CONFIG.BATCH_PATIENCE_MS, 240000) : CONFIG.BATCH_PATIENCE_MS);
     const imagesFor = (b) => (kind === 'vision' ? b.flatMap(q => ctx.images.get(q.id) || []) : []);
     let attempt = 0;
     while (Date.now() - started < patience) {
@@ -2189,7 +2191,7 @@ void (async function QuizPilot3() {
     const URLS = /\/(mod\/quiz\/attempt|quiz\/attempt|courses\/\d+\/quizzes\/\d+\/take|assessment\/take|exam\/(start|attempt|take)|test\/(start|attempt|take)|webapps\/assessment\/take)/i;
 
     function check(doc) {
-      let score = 0;
+      let score = -20;
       const reasons = [];
       const add = (pts, why) => { score += pts; reasons.push(`${pts > 0 ? '+' : ''}${pts} ${why}`); };
       try {
@@ -2211,7 +2213,7 @@ void (async function QuizPilot3() {
 
     /** Checks every document; returns [] when fine, or the reasons to stop. */
     function signals(docs) {
-      let total = -30;
+      let total = 0;
       const all = [];
       for (const d of docs) {
         const r = check(d);
@@ -2232,7 +2234,10 @@ void (async function QuizPilot3() {
     await main();
   } catch (e) {
     if (e instanceof AbortedError) warn('Stopped. Fields already filled stay as they are; nothing was submitted.');
-    else if (e instanceof StopError) error('Stopped: ' + e.message);
+    else if (e instanceof StopError) {
+      error('Stopped: ' + e.message);
+      if (TRAIL.length) console.log('[QuizPilot] What happened (copy this if you need help):\n' + TRAIL.slice(-25).map(l => scrub(l)).join('\n'));
+    }
     else error('Unexpected error (stopped safely, nothing submitted): ' + scrub(e) + (e && e.stack && CONFIG.VERBOSE ? '\n' + scrub(e.stack) : ''));
     shutdown();
   }
