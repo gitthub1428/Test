@@ -32,7 +32,7 @@ void (async function QuizPilotConsoleAI() {
   const CONFIG = {
     // Leave empty to be asked with a browser prompt, or set
     // window.QUIZPILOT_NVIDIA_KEY = 'nvapi-...' in the console before pasting.
-    NVIDIA_API_KEY: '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',   // <-- put your nvapi-... key between the quotes
+    NVIDIA_API_KEY: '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',   // <-- put your nvapi-... key between the quotes
 
     // OpenAI-compatible NVIDIA endpoint. If the console reports that the request
     // failed before a response arrived (CORS), run quizpilot-proxy.js and use
