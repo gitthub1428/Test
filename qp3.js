@@ -40,7 +40,7 @@ void (async function QuizPilot3() {
     // Your Cloudflare relay (use the v3 relay code for zero red errors).
     RELAY_URL: 'https://quizpilot-relay2.github1428.workers.dev',
 
-    MODE: 'fast',                     // 'fast' or 'accurate' (stronger, adds explanations)
+    MODE: 'accurate',                     // 'fast' or 'accurate' (stronger, adds explanations)
     SOLVE_IMAGES: true,               // questions/options with pictures go to an image-capable AI
 
     WATCH: true,                      // keep answering questions that appear later
