@@ -2189,7 +2189,7 @@ void (async function QuizPilot3() {
     const URLS = /\/(mod\/quiz\/attempt|quiz\/attempt|courses\/\d+\/quizzes\/\d+\/take|assessment\/take|exam\/(start|attempt|take)|test\/(start|attempt|take)|webapps\/assessment\/take)/i;
 
     function check(doc) {
-      let score = -20;
+      let score = -30;
       const reasons = [];
       const add = (pts, why) => { score += pts; reasons.push(`${pts > 0 ? '+' : ''}${pts} ${why}`); };
       try {
